@@ -1,5 +1,8 @@
 # 🚇 서울시 지하철 출발 결정 도우미 MCP
 
+> ⚠️ **알려진 문제**: 실시간 조회에 실패하면(API 오류, 역·호선 누락, 빈 응답) 대체 도착 정보를 반환해 정상 판단처럼 응답합니다.
+> 실패를 그럴듯한 값으로 덮는 문제라, [KakaoMCP-py](https://github.com/jinwoo1289/KakaoMCP-py)에서는 명시적인 오류로 반환하도록 수정했습니다.
+
 지하철 탑승을 위해 **언제 출발해야 하는지**를 판단해주는 MCP 서버입니다.
 사용자는 역까지 이동 시간만 제공하면, 열차 도착 시간을 고려해
 **역 대기 시간을 최소화할 수 있는 출발 시점**을 추천받을 수 있습니다.
@@ -36,7 +39,6 @@ export SEOUL_SUBWAY_APIKEY=발급받은_API_키    # Windows: set SEOUL_SUBWAY_A
 
 서버는 기본적으로 `http://localhost:8080` 에서 실행되며, MCP 엔드포인트는 `POST /mcp` 입니다.
 
-> API 키를 설정하지 않으면 기본값(`dummy`)이 사용되며, 실시간 조회에 실패할 경우 fallback 데이터로 동작합니다.
 
 ### 동작 확인
 
@@ -97,7 +99,6 @@ curl -X POST http://localhost:8080/mcp \
 - `TOO_LATE`: 가까운 열차 기준으로는 탑승이 어려움
 
 > 실시간 지하철 도착 정보는 서울시 Open API를 사용하며,
-> 네트워크 오류 발생 시에도 서비스가 동작하도록 fallback 데이터를 사용합니다.
 > `bufferMinutes`를 설정하여 열차를 놓치는 확률을 줄였습니다.
 
 ### 📥 Example Questions
