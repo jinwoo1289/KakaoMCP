@@ -2,12 +2,14 @@ package com.jinwoo.mcp.departure.service;
 
 import com.jinwoo.mcp.departure.client.ArrivalClient;
 import com.jinwoo.mcp.departure.dto.*;
+import com.jinwoo.mcp.departure.exception.ArrivalUnavailableException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class DepartureTimingServiceTest {
 
@@ -51,11 +53,11 @@ class DepartureTimingServiceTest {
     }
 
     @Test
-    void wait_whenArrivalApiReturnsEmpty() {
+    void throwsUnavailable_whenArrivalApiReturnsEmpty() {
+        // 도착 정보가 없으면 WAIT 같은 판단 결과로 위장하지 않는다
         stubClient.setArrivals(List.of());
-        AssessDepartureTimingResponse res = service.assess(request(4));
-        assertThat(res.getDecision()).isEqualTo(Decision.WAIT);
-        assertThat(res.getReason()).contains("실시간 열차 정보");
+        assertThatThrownBy(() -> service.assess(request(4)))
+                .isInstanceOf(ArrivalUnavailableException.class);
     }
 
     @Test

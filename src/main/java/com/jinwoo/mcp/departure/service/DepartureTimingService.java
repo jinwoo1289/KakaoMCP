@@ -2,9 +2,11 @@ package com.jinwoo.mcp.departure.service;
 
 import com.jinwoo.mcp.departure.client.ArrivalClient;
 import com.jinwoo.mcp.departure.dto.*;
+import com.jinwoo.mcp.departure.exception.ArrivalUnavailableException;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
@@ -12,6 +14,9 @@ import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class DepartureTimingService {
+    // 서버(Render)는 UTC로 동작하므로 서울 시각을 명시한다.
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
+
     private final Map<String, Integer> presetMap = new ConcurrentHashMap<>();
     private final ArrivalClient arrivalClient;
 
@@ -27,12 +32,9 @@ public class DepartureTimingService {
         Integer estimated = null;
         int bufferMinutes = 1;
 
-        if (arrivals.isEmpty()) {
-            return new AssessDepartureTimingResponse(
-                    Decision.WAIT,
-                    null,
-                    "실시간 열차 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요."
-            );
+        // 도착 정보가 없으면 판단 결과(WAIT)로 위장하지 않고 판단 불가로 알린다.
+        if (arrivals == null || arrivals.isEmpty()) {
+            throw new ArrivalUnavailableException("도착 예정 열차 정보가 없습니다.");
         }
 
         if (request.getPresetName() != null && !request.getPresetName().isBlank()) {
@@ -62,7 +64,7 @@ public class DepartureTimingService {
         }
 
         LocalTime currentTime = request.getCurrentTime() != null ?
-                request.getCurrentTime() : LocalTime.now();
+                request.getCurrentTime() : LocalTime.now(SEOUL);
         DateTimeFormatter fmt = DateTimeFormatter.ofPattern("HH:mm");
 
         Decision decision;

@@ -2,6 +2,8 @@ package com.jinwoo.mcp.departure.mcp;
 
 import com.jinwoo.mcp.departure.dto.AssessDepartureTimingRequest;
 import com.jinwoo.mcp.departure.dto.SavePresetRequest;
+import com.jinwoo.mcp.departure.exception.ArrivalUnavailableException;
+import com.jinwoo.mcp.departure.exception.InvalidInputException;
 import com.jinwoo.mcp.departure.exception.McpInvalidParamsException;
 import com.jinwoo.mcp.departure.service.DepartureTimingService;
 import lombok.RequiredArgsConstructor;
@@ -34,7 +36,7 @@ public class McpRequestDispatcher {
                 case "tools/call" -> success(id, callTool(body));
                 default -> error(id, -32601, "Method not found: " + method);
             };
-        } catch (McpInvalidParamsException e) {
+        } catch (McpInvalidParamsException | InvalidInputException e) {
             log.warn("MCP invalid params: {}", e.getMessage());
             return error(id, -32602, e.getMessage());
         } catch (Exception e) {
@@ -94,11 +96,22 @@ public class McpRequestDispatcher {
         String toolName = (String) params.get("name");
         Map<String, Object> arguments = asMap(params.get("arguments"), "arguments");
 
-        Object result = switch (toolName == null ? "" : toolName) {
-            case "assess_departure_timing" -> departureTimingService.assess(toAssessRequest(arguments));
-            case "save_preset" -> departureTimingService.savePreset(toSavePresetRequest(arguments));
-            default -> throw new McpInvalidParamsException("Unknown tool: " + toolName);
-        };
+        Object result;
+        try {
+            result = switch (toolName == null ? "" : toolName) {
+                case "assess_departure_timing" -> departureTimingService.assess(toAssessRequest(arguments));
+                case "save_preset" -> departureTimingService.savePreset(toSavePresetRequest(arguments));
+                default -> throw new McpInvalidParamsException("Unknown tool: " + toolName);
+            };
+        } catch (ArrivalUnavailableException e) {
+            // 요청은 정상이지만 외부 데이터가 없어 판단할 수 없는 경우: 도구 실행 오류(isError)로 알린다.
+            log.warn("Arrival unavailable: {}", e.getMessage());
+            return Map.of(
+                    "content", new Object[]{Map.of("type", "text",
+                            "text", "[판단 불가] 실시간 열차 정보를 불러오지 못해 출발 시점을 판단할 수 없습니다. 잠시 후 다시 시도해 주세요.")},
+                    "isError", true
+            );
+        }
 
         return Map.of("content", new Object[]{Map.of("type", "text", "text", result.toString())});
     }
@@ -111,7 +124,7 @@ public class McpRequestDispatcher {
         req.setPresetName((String) args.get("presetName"));
         Object estimated = args.get("estimatedTimeToStation");
         if (estimated != null) {
-            req.setEstimatedTimeToStation(((Number) estimated).intValue());
+            req.setEstimatedTimeToStation(ceilMinutes(estimated));
         }
         return req;
     }
@@ -123,8 +136,16 @@ public class McpRequestDispatcher {
         if (estimated == null) {
             throw new McpInvalidParamsException("estimatedTimeToStation is required");
         }
-        req.setEstimatedTimeToStation(((Number) estimated).intValue());
+        req.setEstimatedTimeToStation(ceilMinutes(estimated));
         return req;
+    }
+
+    /** 이동 시간은 올림한다: 4.7분을 4분으로 자르면 열차를 놓치는 쪽으로 판단이 틀어진다. */
+    private int ceilMinutes(Object value) {
+        if (!(value instanceof Number n)) {
+            throw new McpInvalidParamsException("estimatedTimeToStation must be a number");
+        }
+        return (int) Math.ceil(n.doubleValue());
     }
 
     private String requireString(Map<String, Object> args, String key) {

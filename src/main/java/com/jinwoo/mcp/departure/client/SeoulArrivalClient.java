@@ -2,6 +2,8 @@ package com.jinwoo.mcp.departure.client;
 
 
 import com.jinwoo.mcp.departure.dto.RealTimeArrivalResponse;
+import com.jinwoo.mcp.departure.exception.ArrivalUnavailableException;
+import com.jinwoo.mcp.departure.exception.InvalidInputException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -25,12 +27,16 @@ public class SeoulArrivalClient implements ArrivalClient {
 
     @Override
     public List<Integer> getRemainingMinutes(String station, String line, String direction) {
-        try {
-            if (station == null || line == null) {
-                log.info("PlayMCP validation request detected. Returning mock response.");
-                return mockArrivals();
-            }
+        // 입력 오류는 외부 호출 전에 판별한다: API 상태와 무관하게 입력 오류는 입력 오류로 알린다.
+        if (station == null || station.isBlank()) {
+            throw new InvalidInputException("station(역 이름)을 입력해 주세요.");
+        }
+        String targetSubwayId = lineToSubwayId(line);
+        if (targetSubwayId == null) {
+            throw new InvalidInputException("지원하지 않는 호선입니다: " + line);
+        }
 
+        try {
             URI uri = UriComponentsBuilder
                     .fromUriString("http://swopenAPI.seoul.go.kr/api/subway/{key}/xml/realtimeStationArrival/0/30/{station}")
                     .buildAndExpand(Map.of("key", apiKey, "station", normalizeStation(station)))
@@ -42,7 +48,7 @@ public class SeoulArrivalClient implements ArrivalClient {
 
             if (res == null || res.getRow() == null || res.getRow().isEmpty()) {
                 log.info("API RES NULL station={} line={}", station, line);
-                return mockArrivals(); // fallback
+                throw new ArrivalUnavailableException("도착 정보 응답이 비어 있습니다. station=" + station);
             }
             log.info("DEBUG rows={} station={} line={}", res.getRow().size(), station, line);
 
@@ -56,10 +62,6 @@ public class SeoulArrivalClient implements ArrivalClient {
                             .distinct()
                             .toList()
             );
-            String targetSubwayId = lineToSubwayId(line);
-            if (targetSubwayId == null)
-                return mockArrivals();
-
             long total = res.getRow().size();
             long idFiltered = res.getRow().stream().filter(r -> targetSubwayId.equals(r.getSubwayId())).count();
             long dirFiltered = res.getRow().stream()
@@ -95,20 +97,17 @@ public class SeoulArrivalClient implements ArrivalClient {
             );
 
             if (live.isEmpty()) {
-                System.out.println("[SeoulArrivalClient] LIVE size=" + live.size() + " station=" + station
-                + " line=" + line + " -> " + live);
+                throw new ArrivalUnavailableException(
+                        "해당 호선·방향의 도착 예정 열차가 없습니다. station=" + station + " line=" + line);
             }
+            return live;
 
-            return live.isEmpty() ? mockArrivals() : live;
-
+        } catch (ArrivalUnavailableException e) {
+            throw e;
         } catch (Exception e) {
-            log.error("[SeoulArrivalClient] FALLBACK used", e); // 스택트레이스 전체 출력
-            return mockArrivals();
+            log.error("[SeoulArrivalClient] arrival API call failed", e);
+            throw new ArrivalUnavailableException("실시간 도착 정보 API 호출에 실패했습니다.", e);
         }
-    }
-
-    private List<Integer> mockArrivals() {
-        return List.of(2, 5, 8, 11, 14);
     }
 
     private Integer parseSecondsToMinutesCeil(String secondsStr) {
