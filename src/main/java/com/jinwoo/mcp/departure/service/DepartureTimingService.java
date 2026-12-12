@@ -54,12 +54,26 @@ public class DepartureTimingService {
         }
 
         Integer stationWait = null;
+        List<Integer> sorted = arrivals.stream().sorted().toList();
+        int needed = estimated + bufferMinutes;
 
-        for (int arrivalMin: arrivals) {
-            int wait = arrivalMin - (estimated + bufferMinutes);
+        for (int arrivalMin: sorted) {
+            int wait = arrivalMin - needed;
             if (wait >= 0) {
                 stationWait = wait;
                 break;
+            }
+        }
+
+        // 보이는 열차를 모두 놓치면, 실제로 타게 될 열차는 아직 실시간 목록에 없다.
+        // 배차 간격으로 다음 열차를 추정하고, 추정임을 안내 문구에 밝힌다.
+        String estimateNote = "";
+        if (stationWait == null) {
+            HeadwayEstimator.Estimate est = HeadwayEstimator.nextCatchable(sorted, needed);
+            if (est != null) {
+                stationWait = est.arrivalMinutes() - needed;
+                estimateNote = " (실시간 목록에 보이는 열차는 이동 중 지나가서, 다음 열차를 배차 간격 약 "
+                        + est.headwayMinutes() + "분으로 추정했습니다)";
             }
         }
 
@@ -79,13 +93,13 @@ public class DepartureTimingService {
         else if (stationWait == 0) {
             decision = Decision.GO_NOW;
             recommendedDepartureTime = "NOW";
-            reason = "지금 출발하면 역에서 대기 없이 바로 탑승할 수 있습니다.";
+            reason = "지금 출발하면 역에서 대기 없이 바로 탑승할 수 있습니다." + estimateNote;
         }
         else {
             decision = Decision.WAIT;
             recommendedDepartureTime = currentTime.plusMinutes(stationWait).format(fmt);
             reason = "지금 출발하면 역에서 약 " + stationWait + "분 대기합니다. "
-                    + recommendedDepartureTime + "에 출발을 추천합니다.";
+                    + recommendedDepartureTime + "에 출발을 추천합니다." + estimateNote;
         }
 
 
