@@ -32,4 +32,11 @@ class ArrivalTimeEstimatorTest {
         assertThat(ArrivalTimeEstimator.estimateMinutes("0", "서울역 출발", "2")).isNull();
         assertThat(ArrivalTimeEstimator.estimateMinutes("0", "알 수 없는 문구", "99")).isNull();
     }
+
+    @Test
+    void farTrain_isExcluded_becauseTrainsInBetweenMayNotBeListedYet() {
+        // 실제 로그(서울역 1호선 상행): [30]번째 전역 열차를 60분으로 잡아 "49분 대기"를 안내했다.
+        assertThat(ArrivalTimeEstimator.estimateMinutes("0", "[30]번째 전역 (서정리)", "99")).isNull();
+        assertThat(ArrivalTimeEstimator.estimateMinutes("0", "[10]번째 전역 (금정)", "99")).isEqualTo(20);
+    }
 }
