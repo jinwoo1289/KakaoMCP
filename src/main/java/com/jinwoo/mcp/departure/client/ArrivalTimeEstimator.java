@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
  *   <li>barvlDt &gt; 0 → 초를 분으로 올림</li>
  *   <li>arvlMsg2가 "N분 M초 후" → 그 시간</li>
  *   <li>arvlCd 3/4/5(전역 출발·진입·도착) → 1~2분</li>
- *   <li>arvlMsg2가 "[N]번째 전역" → N × 역간 평균 2분 (추정)</li>
+ *   <li>arvlMsg2가 "[N]번째 전역" → N × 역간 평균 2분 (추정, N이 10 초과면 제외)</li>
  *   <li>arvlCd 0/1(당역 진입·도착) → 0분 (이미 와 있어 탈 수 없는 열차로 본다)</li>
  *   <li>그 밖(당역 출발 등) → null (제외)</li>
  * </ol>
@@ -20,6 +20,13 @@ import java.util.regex.Pattern;
 public final class ArrivalTimeEstimator {
 
     static final int MINUTES_PER_STATION = 2;
+
+    /**
+     * 실시간 API는 방향마다 가까운 열차 몇 대만 보여 준다. 그래서 "[30]번째 전역"처럼 먼 열차가 보여도
+     * 그 사이에 아직 목록에 안 뜬 열차가 있을 수 있다. 먼 열차를 기준으로 "49분 기다리세요"라고 하면
+     * 틀린 안내가 되므로, 이 역 수보다 멀면 추정하지 않고 제외한다.
+     */
+    static final int MAX_STATIONS_AWAY = 10;
 
     private static final Pattern MIN_SEC = Pattern.compile("(\\d+)\\s*분(?:\\s*(\\d+)\\s*초)?\\s*후");
     private static final Pattern SEC_ONLY = Pattern.compile("^\\s*(\\d+)\\s*초\\s*후");
@@ -56,7 +63,8 @@ public final class ArrivalTimeEstimator {
 
         m = NTH_PREV.matcher(msg);
         if (m.find()) {
-            return Integer.parseInt(m.group(1)) * MINUTES_PER_STATION;
+            int stations = Integer.parseInt(m.group(1));
+            return stations > MAX_STATIONS_AWAY ? null : stations * MINUTES_PER_STATION;
         }
         if (msg.startsWith("전역")) {
             return MINUTES_PER_STATION;
