@@ -32,11 +32,19 @@ public class RealTimeArrivalResponse {
         @JacksonXmlProperty(localName = "barvlDt")
         private String barvlDt;
 
+        @JacksonXmlProperty(localName = "arvlMsg2")
+        private String arvlMsg2;
+
+        @JacksonXmlProperty(localName = "arvlCd")
+        private String arvlCd;
+
         public String getStatnNm() { return statnNm; }
         public String getTrainLineNm() { return trainLineNm; }
         public String getUpdnLine() { return updnLine; }
         public String getSubwayId() { return subwayId; }
         public String getBarvlDt() { return barvlDt; }
+        public String getArvlMsg2() { return arvlMsg2; }
+        public String getArvlCd() { return arvlCd; }
     }
 
 }
