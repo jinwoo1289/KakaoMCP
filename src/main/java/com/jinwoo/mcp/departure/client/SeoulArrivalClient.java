@@ -72,17 +72,19 @@ public class SeoulArrivalClient implements ArrivalClient {
 
             List<String> barvlSample = res.getRow().stream()
                     .filter(r -> targetSubwayId.equals(r.getSubwayId()))
+                    .filter(r -> normalizedDir.equals(r.getUpdnLine()))
                     .limit(10)
-                    .map(RealTimeArrivalResponse.Row::getBarvlDt)
+                    .map(r -> r.getBarvlDt() + "/" + r.getArvlCd() + "/" + r.getArvlMsg2())
                     .toList();
 
-            log.info("DEBUG total={} idFiltered={} dirFiltered={} barvlDtSample={}",
+            log.info("DEBUG total={} idFiltered={} dirFiltered={} sample(barvlDt/arvlCd/arvlMsg2)={}",
                     total, idFiltered, dirFiltered, barvlSample);
 
             List<Integer> live = res.getRow().stream()
                     .filter(r -> targetSubwayId.equals(r.getSubwayId()))
                     .filter(r -> normalizedDir.equals(r.getUpdnLine()))
-                    .map(r -> parseSecondsToMinutesCeil(r.getBarvlDt()))
+                    // barvlDt가 0으로 오는 노선(예: 1호선 서울역)은 도착 메시지로 추정한다.
+                    .map(r -> ArrivalTimeEstimator.estimateMinutes(r.getBarvlDt(), r.getArvlMsg2(), r.getArvlCd()))
                     .filter(Objects::nonNull)
                     .filter(m -> m > 0)
                     .sorted()
@@ -109,15 +111,6 @@ public class SeoulArrivalClient implements ArrivalClient {
         }
     }
 
-    private Integer parseSecondsToMinutesCeil(String secondsStr) {
-        if (secondsStr == null) return null;
-        secondsStr = secondsStr.trim();
-        if (!secondsStr.matches("\\d+")) return null;
-
-        int sec = Integer.parseInt(secondsStr);
-
-        return (sec == 0) ? 0 : (int) Math.ceil(sec / 60.0);
-    }
 
     private String lineToSubwayId(String line) {
         if (line == null) return null;
