@@ -29,12 +29,27 @@ class McpRequestDispatcherTest {
     }
 
     @Test
-    void returnsInvalidParams_whenLineIsUnsupported() {
+    void returnsInputErrorAsToolResult_soTheAgentCanReadTheHint() {
         McpRequestDispatcher dispatcher = dispatcherWith((s, l, d) -> {
-            throw new InvalidInputException("지원하지 않는 호선입니다: " + l);
+            throw new InvalidInputException("2호선은 방향을 내선 또는 외선으로 입력해 주세요.");
         });
 
-        Map<String, Object> res = dispatcher.dispatch(assessCall("서울역", "100호선", 4));
+        Map<String, Object> res = dispatcher.dispatch(assessCall("신대방역", "2호선", 10));
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> result = (Map<String, Object>) res.get("result");
+        assertThat(res).doesNotContainKey("error");
+        assertThat(result.get("isError")).isEqualTo(true);
+        assertThat(contentText(result)).startsWith("[입력 오류]").contains("내선 또는 외선");
+    }
+
+    @Test
+    void returnsInvalidParams_onlyForUnknownTool() {
+        McpRequestDispatcher dispatcher = dispatcherWith((s, l, d) -> List.of(5));
+
+        Map<String, Object> res = dispatcher.dispatch(Map.<String, Object>of(
+                "jsonrpc", "2.0", "id", 1, "method", "tools/call",
+                "params", Map.<String, Object>of("name", "no_such_tool", "arguments", Map.of())));
 
         @SuppressWarnings("unchecked")
         Map<String, Object> error = (Map<String, Object>) res.get("error");

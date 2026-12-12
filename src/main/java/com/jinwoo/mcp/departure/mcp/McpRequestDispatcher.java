@@ -103,6 +103,15 @@ public class McpRequestDispatcher {
                 case "save_preset" -> departureTimingService.savePreset(toSavePresetRequest(arguments));
                 default -> throw new McpInvalidParamsException("Unknown tool: " + toolName);
             };
+        } catch (InvalidInputException e) {
+            // 입력 값이 잘못된 경우: 프로토콜 오류(-32602)로 돌려주면 MCP 클라이언트(PlayMCP 등)가
+            // "error while calling tool" 같은 일반 문구로 바꿔 버려, AI가 무엇을 고쳐야 하는지 알 수 없다.
+            // 도구 실행 오류(isError)로 돌려줘 AI가 메시지를 읽고 사용자에게 다시 물을 수 있게 한다.
+            log.warn("Invalid tool input: {}", e.getMessage());
+            return Map.of(
+                    "content", new Object[]{Map.of("type", "text", "text", "[입력 오류] " + e.getMessage())},
+                    "isError", true
+            );
         } catch (ArrivalUnavailableException e) {
             // 요청은 정상이지만 외부 데이터가 없어 판단할 수 없는 경우: 도구 실행 오류(isError)로 알린다.
             log.warn("Arrival unavailable: {}", e.getMessage());
@@ -134,7 +143,7 @@ public class McpRequestDispatcher {
         req.setPresetName(requireString(args, "presetName"));
         Object estimated = args.get("estimatedTimeToStation");
         if (estimated == null) {
-            throw new McpInvalidParamsException("estimatedTimeToStation is required");
+            throw new InvalidInputException("estimatedTimeToStation(역까지 이동 시간, 분)을 입력해 주세요.");
         }
         req.setEstimatedTimeToStation(ceilMinutes(estimated));
         return req;
@@ -143,7 +152,7 @@ public class McpRequestDispatcher {
     /** 이동 시간은 올림한다: 4.7분을 4분으로 자르면 열차를 놓치는 쪽으로 판단이 틀어진다. */
     private int ceilMinutes(Object value) {
         if (!(value instanceof Number n)) {
-            throw new McpInvalidParamsException("estimatedTimeToStation must be a number");
+            throw new InvalidInputException("estimatedTimeToStation은 숫자(분)여야 합니다: " + value);
         }
         return (int) Math.ceil(n.doubleValue());
     }
@@ -151,7 +160,7 @@ public class McpRequestDispatcher {
     private String requireString(Map<String, Object> args, String key) {
         Object value = args.get(key);
         if (!(value instanceof String s) || s.isBlank()) {
-            throw new McpInvalidParamsException(key + " is required");
+            throw new InvalidInputException(key + " 값을 입력해 주세요.");
         }
         return s;
     }
