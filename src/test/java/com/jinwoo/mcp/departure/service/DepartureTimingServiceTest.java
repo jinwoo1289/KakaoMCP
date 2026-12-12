@@ -45,6 +45,23 @@ class DepartureTimingServiceTest {
     }
 
     @Test
+    void estimatesNextTrain_whenAllVisibleTrainsWouldBeMissed() {
+        // 실제 상황(강남역 2호선 외선, 이동 8분): 보이는 열차 5·8분 뒤 → 모두 놓쳐 TOO_LATE였다.
+        // 배차 3분으로 보면 다음 열차는 11분 뒤 → wait = 11-(8+1) = 2
+        stubClient.setArrivals(List.of(5, 8));
+        AssessDepartureTimingResponse res = service.assess(request(8));
+        assertThat(res.getDecision()).isEqualTo(Decision.WAIT);
+        assertThat(res.getReason()).contains("약 2분 대기").contains("배차 간격 약 3분으로 추정");
+    }
+
+    @Test
+    void doesNotEstimate_whenVisibleTrainsAreTooIrregular() {
+        stubClient.setArrivals(List.of(2, 30)); // 간격 28분: 목록이 띄엄띄엄이라 배차로 볼 수 없음
+        AssessDepartureTimingResponse res = service.assess(request(30));
+        assertThat(res.getDecision()).isEqualTo(Decision.TOO_LATE);
+    }
+
+    @Test
     void wait_whenEstimatedTimeMissingAndNoPreset() {
         stubClient.setArrivals(List.of(5));
         AssessDepartureTimingResponse res = service.assess(request(null));
