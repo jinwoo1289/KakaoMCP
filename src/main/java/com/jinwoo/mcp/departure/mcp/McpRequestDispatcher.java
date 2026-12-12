@@ -68,10 +68,10 @@ public class McpRequestDispatcher {
                                                 "station", Map.of("type", "string", "description", "출발하려는 지하철역 이름 (예: 서울역)"),
                                                 "line", Map.of("type", "string", "description", "지하철 노선 (예: 1호선)"),
                                                 "estimatedTimeToStation", Map.of("type", "number", "description", "집에서 역까지 이동 시간(분)"),
-                                                "direction", Map.of("type", "string", "description", "상행/하행"),
+                                                "direction", Map.of("type", "string", "description", "필수. 상행/하행 (2호선은 내선/외선)"),
                                                 "presetName", Map.of("type", "string", "description", "저장된 이동 시간 프리셋 이름")
                                         ),
-                                        "required", new String[]{"station", "line"}
+                                        "required", new String[]{"station", "line", "direction"}
                                 )
                         ),
                         Map.of(
